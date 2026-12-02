@@ -1,0 +1,856 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mô phỏng IFS Attractor & Phân chia Tam giác OBA</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body {
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+      background-color: #f8fafc;
+      color: #1e293b;
+    }
+
+    /* Khu vực đồ thị bên trái */
+    #canvas-container {
+      flex: 1;
+      position: relative;
+      background-color: #ffffff;
+      cursor: grab;
+      overflow: hidden;
+    }
+
+    #canvas-container:active {
+      cursor: grabbing;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .canvas-overlay-info {
+      position: absolute;
+      bottom: 14px;
+      left: 14px;
+      background: rgba(255, 255, 255, 0.92);
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 12px;
+      color: #475569;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+      pointer-events: none;
+    }
+
+    /* Thanh điều khiển bên phải */
+    #sidebar {
+      width: 390px;
+      background-color: #f1f5f9;
+      border-left: 1px solid #cbd5e1;
+      display: flex;
+      flex-direction: column;
+      padding: 16px;
+      gap: 14px;
+      overflow-y: auto;
+    }
+
+    .panel {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 14px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    }
+
+    .panel-highlight {
+      border: 2px solid #6366f1;
+      background: #fafaff;
+    }
+
+    .panel-title {
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      color: #334155;
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .slider-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .badge-val {
+      background: #eef2ff;
+      color: #4338ca;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-family: 'Consolas', monospace;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: #4f46e5;
+      cursor: pointer;
+    }
+
+    .btn-group {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .btn-group-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    button {
+      padding: 8px 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 7px;
+      background: #ffffff;
+      color: #1e293b;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    button:hover:not(:disabled) {
+      background: #f8fafc;
+      border-color: #94a3b8;
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    button.primary {
+      background: #4f46e5;
+      color: #ffffff;
+      border-color: #4338ca;
+    }
+
+    button.primary:hover:not(:disabled) {
+      background: #4338ca;
+    }
+
+    button.small-btn {
+      padding: 4px 8px;
+      font-size: 11px;
+    }
+
+    .formula-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      font-size: 12.5px;
+    }
+
+    .formula-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1px solid #e2e8f0;
+    }
+
+    .swatch {
+      width: 16px;
+      height: 16px;
+      border-radius: 4px;
+      flex-shrink: 0;
+      border: 1px solid rgba(0, 0, 0, 0.25);
+    }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      margin-top: 8px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .checkbox-row input {
+      width: 15px;
+      height: 15px;
+      accent-color: #4f46e5;
+    }
+
+    .level-indicator {
+      background: #f1f5f9;
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 13px;
+      display: flex;
+      justify-content: space-between;
+      font-weight: 600;
+      color: #0f172a;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Cột trái: Vùng vẽ đồ thị -->
+  <div id="canvas-container">
+    <canvas id="ifsCanvas"></canvas>
+    <div class="canvas-overlay-info">
+      Cuộn chuột: Phóng to / Thu nhỏ &nbsp;|&nbsp; Kéo chuột: Di chuyển vùng nhìn &nbsp;|&nbsp; Click vào tam giác: Phóng to vào mảnh con
+    </div>
+  </div>
+
+  <!-- Cột phải: Bảng điều khiển -->
+  <div id="sidebar">
+    <!-- 1. Thanh trượt tham số alpha ở trên cùng -->
+    <div class="panel panel-highlight">
+      <div class="panel-title">
+        <span>Tham số điều khiển</span>
+        <button class="small-btn" id="btnResetAlpha">Mặc định (α = 0)</button>
+      </div>
+      <div class="slider-row">
+        <div class="slider-header">
+          <span>Tham số &alpha;:</span>
+          <span class="badge-val" id="alphaDisplay">0.000</span>
+        </div>
+        <input type="range" id="alphaSlider" min="-1.0" max="1.5" step="0.005" value="0" />
+        <div style="display:flex; justify-content:space-between; font-size:11px; color:#64748b;">
+          <span>-1.0</span>
+          <span>0.0 (Chuẩn)</span>
+          <span>1.5</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. Chạy từng bước tác động lên tam giác OBA -->
+    <div class="panel">
+      <div class="panel-title">
+        <span>Chạy từng bước (Tam giác OBA)</span>
+      </div>
+      <div class="level-indicator">
+        <span>Cấp độ (Level): <span id="levelText">0</span> / 7</span>
+        <span>Số mảnh: <span id="pieceCountText">1</span></span>
+      </div>
+
+      <div class="btn-group">
+        <button class="primary" id="btnStepForward">Chạy từng bước (+1)</button>
+        <button id="btnStepBack" disabled>Lùi bước (-1)</button>
+      </div>
+      <div class="btn-group">
+        <button id="btnAutoPlay">Tự động chạy</button>
+        <button id="btnResetStep">Về tam giác gốc</button>
+      </div>
+
+      <label class="checkbox-row">
+        <input type="checkbox" id="chkShowTriangles" checked />
+        <span>Hiển thị các mảnh tam giác OBA</span>
+      </label>
+
+      <label class="checkbox-row">
+        <input type="checkbox" id="chkShowLabels" checked />
+        <span>Hiển thị nhãn địa chỉ tại trọng tâm</span>
+      </label>
+
+      <div class="slider-row" style="margin-top: 8px;">
+        <div class="slider-header" style="font-size: 12px;">
+          <span>Cỡ chữ nhãn địa chỉ:</span>
+          <span id="fontSizeDisplay">15 px</span>
+        </div>
+        <input type="range" id="fontSizeSlider" min="8" max="32" step="1" value="15" />
+      </div>
+    </div>
+
+    <!-- 3. Cấu hình Chaos Game & Phóng to -->
+    <div class="panel">
+      <div class="panel-title">
+        <span>Chaos Game & Góc nhìn</span>
+      </div>
+
+      <label class="checkbox-row" style="margin-top: 0;">
+        <input type="checkbox" id="chkShowAttractor" checked />
+        <span>Hiển thị tập hút Attractor (Chaos Game)</span>
+      </label>
+
+      <div class="slider-row" style="margin-top: 8px;">
+        <div class="slider-header" style="font-size: 12px;">
+          <span>Số điểm lặp Chaos Game:</span>
+          <span id="pointsDisplay">60,000</span>
+        </div>
+        <input type="range" id="pointsSlider" min="10000" max="150000" step="10000" value="60000" />
+      </div>
+
+      <div class="btn-group-3">
+        <button class="small-btn" id="btnZoomIn">Phóng to x2</button>
+        <button class="small-btn" id="btnZoomDeep">Soi Level 7</button>
+        <button class="small-btn" id="btnResetView">Khung chuẩn</button>
+      </div>
+    </div>
+
+    <!-- 4. Hệ hàm co IFS & Bảng màu theo hình đính kèm -->
+    <div class="panel">
+      <div class="panel-title">
+        <span>Hệ hàm co IFS & Mã màu</span>
+      </div>
+      <div class="formula-list">
+        <div class="formula-item" style="background: #f5f3ff;">
+          <div class="swatch" style="background: #d8d8f8;"></div>
+          <div>
+            <strong>f<sub>1</sub> (Tím nhạt):</strong><br />
+            (-(x+y)/2 + &alpha;, y/2)
+          </div>
+        </div>
+        <div class="formula-item" style="background: #f0fdf4;">
+          <div class="swatch" style="background: #ccf4cc;"></div>
+          <div>
+            <strong>f<sub>2</sub> (Xanh lá nhạt):</strong><br />
+            (-(x+y)/2, y/2 - 1/2)
+          </div>
+        </div>
+        <div class="formula-item" style="background: #fff7ed;">
+          <div class="swatch" style="background: #fde4cc;"></div>
+          <div>
+            <strong>f<sub>3</sub> (Cam nhạt):</strong><br />
+            (-(x+y)/2 + 1/2, y/2 - 1/2)
+          </div>
+        </div>
+        <div class="formula-item" style="background: #fef2f2;">
+          <div class="swatch" style="background: #fad2d2;"></div>
+          <div>
+            <strong>f<sub>4</sub> (Đỏ nhạt):</strong><br />
+            ((x+y)/2 + 1/2 - &alpha;/3, -y/2 - 1)
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('ifsCanvas');
+    const ctx = canvas.getContext('2d');
+    const container = document.getElementById('canvas-container');
+
+    // Tham số trạng thái
+    let alpha = 0.0;
+    let currentLevel = 0;
+    const MAX_LEVEL = 7;
+    let numPoints = 60000;
+    let labelFontSize = 15;
+    let showTriangles = true;
+    let showLabels = true;
+    let showAttractor = true;
+    let autoPlayTimer = null;
+
+    // Camera (Hệ tọa độ toán học -> Canvas)
+    let scale = 320; // pixel trên 1 đơn vị
+    let offsetX = 0;
+    let offsetY = 0;
+
+    // Bảng màu khớp với hình minh họa đính kèm
+    // f1: tím nhạt, f2: xanh lá nhạt, f3: cam nhạt, f4: đỏ nhạt
+    const COLORS = {
+      1: { fill: 'rgba(216, 216, 248, 0.85)', stroke: '#6366f1', point: '#7c7ce0' },
+      2: { fill: 'rgba(204, 244, 204, 0.85)', stroke: '#22c55e', point: '#38b858' },
+      3: { fill: 'rgba(253, 228, 204, 0.85)', stroke: '#f97316', point: '#e88d38' },
+      4: { fill: 'rgba(250, 210, 210, 0.85)', stroke: '#ef4444', point: '#e05a5a' }
+    };
+
+    // Định nghĩa 4 hàm co IFS
+    function applyMap(idx, x, y, a) {
+      switch (idx) {
+        case 1:
+          return [-(x + y) / 2 + a, y / 2];
+        case 2:
+          return [-(x + y) / 2, y / 2 - 0.5];
+        case 3:
+          return [-(x + y) / 2 + 0.5, y / 2 - 0.5];
+        case 4:
+          return [(x + y) / 2 + 0.5 - a / 3, -y / 2 - 1];
+      }
+    }
+
+    // Tam giác gốc O(0,0), B(0,-1), A(1,-1)
+    const BASE_TRIANGLE = {
+      pts: [
+        [0, 0],
+        [0, -1],
+        [1, -1]
+      ],
+      address: '',
+      lastFunc: 0
+    };
+
+    // Sinh danh sách tam giác ở cấp độ hiện tại
+    function buildTriangles(level, a) {
+      let list = [BASE_TRIANGLE];
+      for (let lv = 1; lv <= level; lv++) {
+        const nextList = [];
+        for (let i = 0; i < list.length; i++) {
+          const tri = list[i];
+          for (let f = 1; f <= 4; f++) {
+            const newPts = tri.pts.map(([px, py]) => applyMap(f, px, py, a));
+            nextList.push({
+              pts: newPts,
+              address: tri.address + f.toString(),
+              lastFunc: f
+            });
+          }
+        }
+        list = nextList;
+      }
+      return list;
+    }
+
+    // Chuyển đổi tọa độ toán học <-> màn hình
+    function toScreenX(x) {
+      return offsetX + x * scale;
+    }
+    function toScreenY(y) {
+      return offsetY - y * scale;
+    }
+    function toMathX(sx) {
+      return (sx - offsetX) / scale;
+    }
+    function toMathY(sy) {
+      return (offsetY - sy) / scale;
+    }
+
+    // Đặt lại góc nhìn tiêu chuẩn
+    function resetView() {
+      scale = Math.min(canvas.width, canvas.height) * 0.44;
+      offsetX = canvas.width * 0.36;
+      offsetY = canvas.height * 0.25;
+      draw();
+    }
+
+    // Vẽ lưới tọa độ và dán nhãn mốc chuẩn (-1, -0.5, -0.25, 0, 0.25, 0.5, 1...)
+    function drawGridAndAxes() {
+      const w = canvas.width;
+      const h = canvas.height;
+
+      const xMin = toMathX(0);
+      const xMax = toMathX(w);
+      const yMin = toMathY(h);
+      const yMax = toMathY(0);
+
+      // Chọn bước lưới phù hợp theo mức zoom
+      let step = 0.25;
+      if (scale > 2500) step = 0.05;
+      if (scale > 10000) step = 0.01;
+      if (scale < 120) step = 0.5;
+
+      ctx.lineWidth = 1;
+      ctx.font = '12px Consolas, monospace';
+
+      // Lưới dọc (Ox)
+      const startX = Math.floor(xMin / step) * step;
+      for (let x = startX; x <= xMax + step; x += step) {
+        const rx = Math.round(x * 10000) / 10000;
+        const sx = toScreenX(rx);
+        const isMajor = Math.abs(rx % 0.5) < 1e-6;
+        ctx.strokeStyle = rx === 0 ? '#64748b' : isMajor ? '#cbd5e1' : '#e2e8f0';
+        ctx.lineWidth = rx === 0 ? 1.8 : 1;
+
+        ctx.beginPath();
+        ctx.moveTo(sx, 0);
+        ctx.lineTo(sx, h);
+        ctx.stroke();
+
+        // Dán nhãn trục hoành
+        if (rx !== 0) {
+          const axisY = Math.min(Math.max(toScreenY(0), 18), h - 18);
+          ctx.fillStyle = '#334155';
+          ctx.textAlign = 'center';
+          ctx.fillText(rx.toString(), sx, axisY + 15);
+        }
+      }
+
+      // Lưới ngang (Oy)
+      const startY = Math.floor(yMin / step) * step;
+      for (let y = startY; y <= yMax + step; y += step) {
+        const ry = Math.round(y * 10000) / 10000;
+        const sy = toScreenY(ry);
+        const isMajor = Math.abs(ry % 0.5) < 1e-6;
+        ctx.strokeStyle = ry === 0 ? '#64748b' : isMajor ? '#cbd5e1' : '#e2e8f0';
+        ctx.lineWidth = ry === 0 ? 1.8 : 1;
+
+        ctx.beginPath();
+        ctx.moveTo(0, sy);
+        ctx.lineTo(w, sy);
+        ctx.stroke();
+
+        // Dán nhãn trục tung
+        if (ry !== 0) {
+          const axisX = Math.min(Math.max(toScreenX(0), 28), w - 28);
+          ctx.fillStyle = '#334155';
+          ctx.textAlign = 'right';
+          ctx.fillText(ry.toString(), axisX - 6, sy + 4);
+        }
+      }
+
+      // Nhãn gốc tọa độ 0 và tên trục x, y
+      const ox = toScreenX(0);
+      const oy = toScreenY(0);
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 13px Segoe UI, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText('0', ox - 6, oy + 15);
+      ctx.fillText('x', w - 14, Math.min(Math.max(oy - 8, 16), h - 16));
+      ctx.fillText('y', Math.min(Math.max(ox + 14, 16), w - 16), 18);
+    }
+
+    // Vẽ các tam giác biến đổi từng bước và nhãn địa chỉ
+    function drawTriangles() {
+      if (!showTriangles) return;
+      const triangles = buildTriangles(currentLevel, alpha);
+      const w = canvas.width;
+      const h = canvas.height;
+
+      for (let i = 0; i < triangles.length; i++) {
+        const tri = triangles[i];
+        const [[x1, y1], [x2, y2], [x3, y3]] = tri.pts;
+        const sx1 = toScreenX(x1), sy1 = toScreenY(y1);
+        const sx2 = toScreenX(x2), sy2 = toScreenY(y2);
+        const sx3 = toScreenX(x3), sy3 = toScreenY(y3);
+
+        // Bỏ qua nếu nằm ngoài vùng nhìn
+        const minX = Math.min(sx1, sx2, sx3);
+        const maxX = Math.max(sx1, sx2, sx3);
+        const minY = Math.min(sy1, sy2, sy3);
+        const maxY = Math.max(sy1, sy2, sy3);
+        if (maxX < 0 || minX > w || maxY < 0 || minY > h) continue;
+
+        ctx.beginPath();
+        ctx.moveTo(sx1, sy1);
+        ctx.lineTo(sx2, sy2);
+        ctx.lineTo(sx3, sy3);
+        ctx.closePath();
+
+        if (currentLevel === 0) {
+          ctx.fillStyle = 'rgba(226, 232, 240, 0.45)';
+          ctx.strokeStyle = '#1e293b';
+          ctx.lineWidth = 2;
+        } else {
+          const style = COLORS[tri.lastFunc];
+          ctx.fillStyle = style.fill;
+          ctx.strokeStyle = style.stroke;
+          ctx.lineWidth = currentLevel <= 3 ? 1.4 : 0.7;
+        }
+
+        ctx.fill();
+        ctx.stroke();
+
+        // Vẽ nhãn địa chỉ tại trọng tâm (Centroid)
+        if (showLabels && currentLevel >= 1) {
+          const triWidth = maxX - minX;
+          if (triWidth >= 18) {
+            const cx = (sx1 + sx2 + sx3) / 3;
+            const cy = (sy1 + sy2 + sy3) / 3;
+            const dynamicSize = Math.min(labelFontSize, Math.max(9, Math.floor(triWidth / (tri.address.length * 0.65))));
+
+            ctx.font = `bold ${dynamicSize}px Consolas, monospace`;
+            const text = tri.address;
+            const textMetrics = ctx.measureText(text);
+            const padX = 4;
+            const boxW = textMetrics.width + padX * 2;
+            const boxH = dynamicSize + 4;
+
+            // Hộp nền tương phản cao giúp dễ đọc nhãn ở Level sâu
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+            ctx.beginPath();
+            ctx.roundRect(cx - boxW / 2, cy - boxH / 2, boxW, boxH, 4);
+            ctx.fill();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(text, cx, cy + 0.5);
+          }
+        }
+      }
+
+      // Đánh dấu 3 đỉnh gốc O(0,0), B(0,-1), A(1,-1)
+      const vertices = [
+        { name: 'O(0,0)', x: 0, y: 0, dx: -8, dy: -8, align: 'right' },
+        { name: 'B(0,-1)', x: 0, y: -1, dx: -8, dy: 14, align: 'right' },
+        { name: 'A(1,-1)', x: 1, y: -1, dx: 8, dy: 14, align: 'left' }
+      ];
+      ctx.font = 'bold 12px Segoe UI, sans-serif';
+      vertices.forEach(v => {
+        const vx = toScreenX(v.x);
+        const vy = toScreenY(v.y);
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.arc(vx, vy, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.textAlign = v.align;
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillText(v.name, vx + v.dx, vy + v.dy);
+      });
+    }
+
+    // Vẽ tập hút Attractor bằng thuật toán Chaos Game
+    function drawAttractor() {
+      if (!showAttractor) return;
+      let x = 0.25;
+      let y = -0.5;
+
+      // Bỏ qua 25 bước khởi động (burn-in)
+      for (let i = 0; i < 25; i++) {
+        const r = Math.floor(Math.random() * 4) + 1;
+        [x, y] = applyMap(r, x, y, alpha);
+      }
+
+      const ptSize = scale > 1500 ? 2.2 : 1.4;
+      for (let i = 0; i < numPoints; i++) {
+        const r = Math.floor(Math.random() * 4) + 1;
+        [x, y] = applyMap(r, x, y, alpha);
+
+        const sx = toScreenX(x);
+        const sy = toScreenY(y);
+        if (sx >= 0 && sx <= canvas.width && sy >= 0 && sy <= canvas.height) {
+          ctx.fillStyle = COLORS[r].point;
+          ctx.fillRect(sx, sy, ptSize, ptSize);
+        }
+      }
+    }
+
+    // Hàm vẽ tổng hợp
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawGridAndAxes();
+      drawTriangles();
+      drawAttractor();
+    }
+
+    // Cập nhật kích thước Canvas theo khung chứa
+    function resizeCanvas() {
+      const firstInit = canvas.width === 300 && canvas.height === 150;
+      canvas.width = container.clientWidth;
+      canvas.height = container.clientHeight;
+      if (firstInit) {
+        resetView();
+      } else {
+        draw();
+      }
+    }
+    window.addEventListener('resize', resizeCanvas);
+
+    // Cập nhật UI điều khiển bước
+    function updateStepUI() {
+      document.getElementById('levelText').textContent = currentLevel;
+      document.getElementById('pieceCountText').textContent = Math.pow(4, currentLevel).toLocaleString();
+      document.getElementById('btnStepForward').disabled = currentLevel >= MAX_LEVEL;
+      document.getElementById('btnStepBack').disabled = currentLevel <= 0;
+    }
+
+    // Sự kiện thanh trượt tham số alpha (cập nhật thời gian thực)
+    const alphaSlider = document.getElementById('alphaSlider');
+    const alphaDisplay = document.getElementById('alphaDisplay');
+    alphaSlider.addEventListener('input', (e) => {
+      alpha = parseFloat(e.target.value);
+      alphaDisplay.textContent = alpha.toFixed(3);
+      draw();
+    });
+
+    document.getElementById('btnResetAlpha').addEventListener('click', () => {
+      alpha = 0;
+      alphaSlider.value = 0;
+      alphaDisplay.textContent = '0.000';
+      draw();
+    });
+
+    // Sự kiện các nút chạy từng bước
+    document.getElementById('btnStepForward').addEventListener('click', () => {
+      if (currentLevel < MAX_LEVEL) {
+        currentLevel++;
+        updateStepUI();
+        draw();
+      }
+    });
+
+    document.getElementById('btnStepBack').addEventListener('click', () => {
+      if (currentLevel > 0) {
+        currentLevel--;
+        updateStepUI();
+        draw();
+      }
+    });
+
+    document.getElementById('btnResetStep').addEventListener('click', () => {
+      stopAutoPlay();
+      currentLevel = 0;
+      updateStepUI();
+      draw();
+    });
+
+    function stopAutoPlay() {
+      if (autoPlayTimer) {
+        clearInterval(autoPlayTimer);
+        autoPlayTimer = null;
+        document.getElementById('btnAutoPlay').textContent = 'Tự động chạy';
+      }
+    }
+
+    document.getElementById('btnAutoPlay').addEventListener('click', () => {
+      if (autoPlayTimer) {
+        stopAutoPlay();
+      } else {
+        document.getElementById('btnAutoPlay').textContent = 'Tạm dừng';
+        autoPlayTimer = setInterval(() => {
+          currentLevel = currentLevel < MAX_LEVEL ? currentLevel + 1 : 0;
+          updateStepUI();
+          draw();
+        }, 900);
+      }
+    });
+
+    // Sự kiện tùy chọn hiển thị
+    document.getElementById('chkShowTriangles').addEventListener('change', (e) => {
+      showTriangles = e.target.checked;
+      draw();
+    });
+
+    document.getElementById('chkShowLabels').addEventListener('change', (e) => {
+      showLabels = e.target.checked;
+      draw();
+    });
+
+    document.getElementById('chkShowAttractor').addEventListener('change', (e) => {
+      showAttractor = e.target.checked;
+      draw();
+    });
+
+    document.getElementById('fontSizeSlider').addEventListener('input', (e) => {
+      labelFontSize = parseInt(e.target.value, 10);
+      document.getElementById('fontSizeDisplay').textContent = `${labelFontSize} px`;
+      draw();
+    });
+
+    document.getElementById('pointsSlider').addEventListener('input', (e) => {
+      numPoints = parseInt(e.target.value, 10);
+      document.getElementById('pointsDisplay').textContent = numPoints.toLocaleString();
+      draw();
+    });
+
+    // Nút điều khiển Zoom nhanh
+    document.getElementById('btnZoomIn').addEventListener('click', () => {
+      const cx = canvas.width / 2;
+      const cy = canvas.height / 2;
+      const mx = toMathX(cx);
+      const my = toMathY(cy);
+      scale = Math.min(scale * 2, 150000);
+      offsetX = cx - mx * scale;
+      offsetY = cy + my * scale;
+      draw();
+    });
+
+    document.getElementById('btnZoomDeep').addEventListener('click', () => {
+      if (currentLevel < 7) {
+        currentLevel = 7;
+        updateStepUI();
+      }
+      // Phóng to sâu vào vùng trọng tâm tam giác để soi rõ nhãn 7 chữ số
+      const targetX = 0.25;
+      const targetY = -0.65;
+      scale = 18000;
+      offsetX = canvas.width / 2 - targetX * scale;
+      offsetY = canvas.height / 2 + targetY * scale;
+      draw();
+    });
+
+    document.getElementById('btnResetView').addEventListener('click', resetView);
+
+    // Tương tác Pan & Zoom trên Canvas
+    let isDragging = false;
+    let dragStartX = 0;
+    let dragStartY = 0;
+    let movedDuringClick = false;
+
+    canvas.addEventListener('mousedown', (e) => {
+      isDragging = true;
+      movedDuringClick = false;
+      dragStartX = e.clientX - offsetX;
+      dragStartY = e.clientY - offsetY;
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!isDragging) return;
+      movedDuringClick = true;
+      offsetX = e.clientX - dragStartX;
+      offsetY = e.clientY - dragStartY;
+      draw();
+    });
+
+    window.addEventListener('mouseup', (e) => {
+      if (isDragging && !movedDuringClick && e.target === canvas) {
+        // Click trực tiếp vào vị trí trên đồ thị để phóng to vào điểm đó
+        const rect = canvas.getBoundingClientRect();
+        const clickX = e.clientX - rect.left;
+        const clickY = e.clientY - rect.top;
+        const mx = toMathX(clickX);
+        const my = toMathY(clickY);
+        scale = Math.min(scale * 2.5, 150000);
+        offsetX = canvas.width / 2 - mx * scale;
+        offsetY = canvas.height / 2 + my * scale;
+        draw();
+      }
+      isDragging = false;
+    });
+
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      const mouseX = e.clientX - rect.left;
+      const mouseY = e.clientY - rect.top;
+
+      const mx = toMathX(mouseX);
+      const my = toMathY(mouseY);
+
+      const zoomFactor = e.deltaY < 0 ? 1.2 : 1 / 1.2;
+      scale = Math.max(40, Math.min(scale * zoomFactor, 150000));
+
+      offsetX = mouseX - mx * scale;
+      offsetY = mouseY + my * scale;
+      draw();
+    }, { passive: false });
+
+    // Khởi chạy ban đầu
+    resizeCanvas();
+    updateStepUI();
+  </script>
+</body>
+</html>
